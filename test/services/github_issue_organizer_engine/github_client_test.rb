@@ -102,5 +102,35 @@ module GithubIssueOrganizerEngine
       assert_raises(ArgumentError) { client.open_issues }
       assert_raises(ArgumentError) { client.milestones }
     end
+    def test_contributor_stats_keeps_active_weeks_and_handles_pending_and_empty_responses
+      client = Github::Client.new(token: "test", repositories: ["example/one"])
+      body = [
+        { "author" => { "login" => "Alice", "id" => 7 }, "weeks" => [
+          { "w" => 1_763_856_000, "a" => 10, "d" => 2, "c" => 3 },
+          { "w" => 1_764_460_800, "a" => 0, "d" => 0, "c" => 0 }
+        ] },
+        { "author" => nil, "weeks" => [{ "w" => 1_763_856_000, "a" => 1, "d" => 1, "c" => 1 }] }
+      ].to_json
+      responses = {
+        accepted: Net::HTTPAccepted.new("1.1", "202", "Accepted"),
+        no_content: Net::HTTPNoContent.new("1.1", "204", "No Content"),
+        ok: Net::HTTPOK.new("1.1", "200", "OK")
+      }
+      responses[:ok].define_singleton_method(:body) { body }
+      responses[:accepted].define_singleton_method(:body) { "{}" }
+      responses[:no_content].define_singleton_method(:body) { nil }
+      current = nil
+      client.define_singleton_method(:request) { |path, *| raise "unexpected #{path}" unless path == "/repos/example/one/stats/contributors"; responses.fetch(current) }
+
+      current = :accepted
+      assert_nil client.contributor_stats("example/one")
+      current = :no_content
+      assert_equal [], client.contributor_stats("example/one")
+      current = :ok
+      assert_equal [{ "login" => "Alice", "id" => "7", "weeks" => [
+        { "week" => "2025-11-23", "commits" => 3, "additions" => 10, "deletions" => 2 }
+      ] }], client.contributor_stats("example/one")
+      assert_raises(ArgumentError) { client.contributor_stats("example/other") }
+    end
   end
 end

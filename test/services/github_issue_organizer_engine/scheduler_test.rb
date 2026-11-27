@@ -407,6 +407,106 @@ module GithubIssueOrganizerEngine
       segments.sum { |part| (DateTime.iso8601(part["ends_at"]) - DateTime.iso8601(part["starts_at"])) * 24 }
     end
 
+    def test_prefers_developer_whose_alias_is_the_github_assignee
+      assigned = issue(1, "Priority: High", "Effort: 4 hrs", "2026-01-01T00:00:00Z")
+      assigned["assignees"] = [ { "id" => 7, "login" => "Ersad-Sersada" } ]
+
+      result = Scheduler.new(
+        issues: [ assigned ],
+        starts_on: Date.new(2026, 8, 31),
+        developer_ids: [ "developer-a", "persada21" ],
+        developer_aliases: { "persada21" => [ "ersad-sersada" ] }
+      ).call
+
+      assert_equal "persada21", result.scheduled.first["developer_id"]
+      assert_equal true, result.scheduled.first["github_assignee_matches"]
+      assert_equal({ "persada21" => [ "ersad-sersada" ] }, result.developer_aliases)
+    end
+
+    def test_manual_only_developers_are_not_assigned_issues_automatically
+      issues = (1..4).map { |number| issue(number, "Priority: High", "Effort: 4 hrs", "2026-01-0#{number}T00:00:00Z") }
+
+      result = Scheduler.new(
+        issues: issues,
+        starts_on: Date.new(2026, 8, 31),
+        developer_ids: [ "developer-a", "lead" ],
+        manual_only_developer_ids: [ "LEAD" ]
+      ).call
+
+      assert_equal [ "developer-a" ], result.scheduled.map { |item| item["developer_id"] }.uniq
+      assert_equal [ "developer-a", "lead" ], result.developer_ids
+      assert_equal [ "lead" ], result.manual_only_developer_ids
+    end
+
+    def test_github_assignee_does_not_route_work_to_manual_only_developer
+      assigned = issue(1, "Priority: High", "Effort: 4 hrs", "2026-01-01T00:00:00Z")
+      assigned["assignees"] = [ { "id" => 7, "login" => "lead" } ]
+
+      result = Scheduler.new(
+        issues: [ assigned ],
+        starts_on: Date.new(2026, 8, 31),
+        developer_ids: [ "developer-a", "lead" ],
+        manual_only_developer_ids: [ "lead" ]
+      ).call
+
+      assert_equal "developer-a", result.scheduled.first["developer_id"]
+      assert_equal false, result.scheduled.first["github_assignee_matches"]
+    end
+
+    def test_manual_and_carried_assignments_can_target_manual_only_developer
+      manual = issue(1, "Priority: High", "Effort: 4 hrs", "2026-01-01T00:00:00Z")
+      manual["assigned_developer_id"] = "lead"
+      manual["manually_assigned"] = true
+      carried = issue(2, "Priority: High", "Effort: 4 hrs", "2026-01-02T00:00:00Z")
+      carried["carried_developer_id"] = "lead"
+      carried["carried_starts_on"] = "2026-08-28"
+
+      result = Scheduler.new(
+        issues: [ manual, carried ],
+        starts_on: Date.new(2026, 8, 31),
+        developer_ids: [ "developer-a", "lead" ],
+        manual_only_developer_ids: [ "lead" ]
+      ).call
+
+      assert_equal [ "lead", "lead" ], result.scheduled.map { |item| item["developer_id"] }
+    end
+
+    def test_requires_an_automatic_developer_only_for_unassigned_work
+      unassigned = issue(1, "Priority: High", "Effort: 4 hrs", "2026-01-01T00:00:00Z")
+
+      error = assert_raises(ArgumentError) do
+        Scheduler.new(
+          issues: [ unassigned ],
+          starts_on: Date.new(2026, 8, 31),
+          developer_ids: [ "lead" ],
+          manual_only_developer_ids: [ "lead" ]
+        ).call
+      end
+      assert_match(/assigned issues automatically/, error.message)
+
+      unassigned["assigned_developer_id"] = "lead"
+      result = Scheduler.new(
+        issues: [ unassigned ],
+        starts_on: Date.new(2026, 8, 31),
+        developer_ids: [ "lead" ],
+        manual_only_developer_ids: [ "lead" ]
+      ).call
+      assert_equal "lead", result.scheduled.first["developer_id"]
+    end
+
+    def test_tie_groups_count_only_automatic_developers
+      issues = (1..2).map { |number| issue(number, "Priority: High", "Effort: 4 hrs", "2026-01-0#{number}T00:00:00Z") }
+
+      groups = Scheduler.new(
+        issues: issues,
+        starts_on: Date.new(2026, 8, 31),
+        developer_ids: [ "developer-a", "lead" ],
+        manual_only_developer_ids: [ "lead" ]
+      ).tie_groups
+
+      assert_equal 1, groups.size
+    end
+
     private
 
     def issue(number, priority, effort, created_at)

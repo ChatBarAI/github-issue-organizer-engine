@@ -18,7 +18,7 @@ module GithubIssueOrganizerEngine
     private
 
     def settings_params
-      params.require(:setting).permit(:repositories_text, :developer_ids_text)
+      params.require(:setting).permit(:repositories_text, :developer_ids_text, :manual_only_developer_ids_text)
     end
   end
 end

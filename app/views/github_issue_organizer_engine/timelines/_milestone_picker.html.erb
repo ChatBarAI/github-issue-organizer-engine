@@ -1,6 +1,6 @@
 <% selected_ids = GithubIssueOrganizerEngine::MilestoneWindow.call(@timeline.milestones, starts_on: @timeline.starts_on).map { |milestone| milestone.fetch("id") } %>
 <% if (selected_ids - @available_milestones.map { |milestone| milestone.fetch("id") }).any? %>
-  <p role="status">Some saved milestones are no longer available in the configured repositories. Saving will remove those markers.</p>
+  <p role="status">Some saved milestones are no longer available in the configured repositories. Refreshing will remove those markers.</p>
 <% end %>
 <%= form_with url: update_milestones_timeline_path(@timeline), method: :patch, local: true, id: "tif-milestones-form", data: { turbo: false } do %>
   <%= hidden_field_tag "milestone_ids[]", "" %>

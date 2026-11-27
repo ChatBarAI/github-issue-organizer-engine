@@ -87,6 +87,7 @@ class TimelineMilestonesTest < ActionDispatch::IntegrationTest
     assert_select ".tif-timeline-tick", count: 5
     assert_select ".tif-timeline-display-options input[data-compact-weekends-toggle]"
     assert_select ".tif-heading-links form + button[data-open-milestones]", text: "Milestones"
+    assert_select ".tif-heading-links a.tif-account-link[href='/admin/github-issues/activity']", text: "Commit activity"
     assert_select "dialog#tif-milestones-dialog[aria-labelledby='tif-milestones-title']"
     assert_select "dialog [data-milestones-content]"
     assert_select "dialog fieldset", count: 0

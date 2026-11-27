@@ -11,6 +11,9 @@ GithubIssueOrganizerEngine::Engine.routes.draw do
 
   resource :github_identity, only: [ :show, :update ]
   resource :settings, only: [ :show, :update ]
+  resource :commit_activity, only: [ :show ], path: "activity" do
+    post :refresh
+  end
   resources :timelines, only: [ :index, :show, :edit, :update, :destroy ] do
     delete :destroy_drafts, on: :collection
     post :edit_copy, on: :member

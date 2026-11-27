@@ -39,7 +39,8 @@ module GithubIssueOrganizerEngine
       end
     end
 
-    FakeTimeline = Struct.new(:starts_on, :developer_ids, :items, :unavailabilities, keyword_init: true) do
+    FakeTimeline = Struct.new(:starts_on, :developer_ids, :items, :unavailabilities, :manual_only_developer_ids,
+      keyword_init: true) do
       def transaction
         yield
       end
@@ -149,6 +150,24 @@ module GithubIssueOrganizerEngine
       assert_equal history, ongoing.work_segments.first
       assert_equal 16, hours_in(ongoing.work_segments)
       assert_equal [2, 3, 1], timeline.items.sort_by(&:position).map(&:id)
+    end
+
+    def test_keeps_work_on_manual_only_developer_and_never_moves_other_work_there
+      lead_item = fake_item(id: 1, issue_number: 11, position: 1)
+      lead_item.developer_id = "lead"
+      other_items = [ fake_item(id: 2, issue_number: 22, position: 2), fake_item(id: 3, issue_number: 33, position: 3) ]
+      timeline = FakeTimeline.new(
+        starts_on: Date.new(2026, 8, 31),
+        developer_ids: [ "developer-a", "lead" ],
+        manual_only_developer_ids: [ "lead" ],
+        items: FakeItems.new([ lead_item, *other_items ]),
+        unavailabilities: []
+      )
+
+      TimelineRescheduler.new(timeline: timeline).call
+
+      assert_equal "lead", lead_item.developer_id
+      assert_equal [ "developer-a" ], other_items.map(&:developer_id).uniq
     end
 
     private

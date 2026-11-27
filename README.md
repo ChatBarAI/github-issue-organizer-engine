@@ -25,6 +25,8 @@ particular workflow and will probably need customization for your team.
 - Filter by state, assignee, creator, title, and labels.
 - Build a parallel weekday timeline from `Priority:` and `Effort:` labels and developer IDs managed in Settings.
 - Prefer an issue's first GitHub assignee when that assignee matches an equally available developer ID.
+- Mark developers as "Manual assignment only" in Settings: they appear on new timelines but only receive issues that are dragged onto them (or in-progress work they already own), never automatic assignments.
+- Combine several GitHub accounts for one person by listing them on one line in Settings, separated by commas (for example `persada21, ersad-sersada`). Commits and GitHub assignees from every account count for that person, and only the first (primary) ID is shown in pages.
 - Edit saved timelines and reschedule work around developer unavailability measured in hours or days.
 - Order scheduled work from Critical through Low priority.
 - Show in-review and blocked issues beneath the timeline without allocating developer capacity.
@@ -32,6 +34,7 @@ particular workflow and will probably need customization for your team.
 - Report issues that cannot be scheduled because required labels are missing.
 - Save every generated timeline and its ordered issues, with Draft, Current, and Obsolete statuses.
 - Associate host users with a verified GitHub ID and login.
+- Chart weekly team commit activity combined across every configured repository.
 
 ## Required GitHub Labels
 
@@ -286,3 +289,32 @@ sufficient. Install the new engine migration in the host application before use:
 bin/rails railties:install:migrations FROM=github_issue_organizer_engine
 bin/rails db:migrate
 ```
+
+### Commit activity
+
+Open **Commit activity** from the issue finder or the Timelines page (mounted at
+`/activity`). Click **Refresh** to fetch GitHub's contributor statistics for every
+repository in Settings; nothing is fetched when the page is just viewed. Only the
+latest refresh is stored, in `github_issue_organizer_engine_commit_activity_snapshots`
+(run `bin/rails railties:install:migrations && bin/rails db:migrate` in the host app
+after upgrading).
+
+The chart stacks weekly commits, or lines changed, grouped by developer or by
+repository. Set the period with a **Start** date and a number of **Weeks** (up to
+520); by default it shows the 52 weeks up to the last refresh, and **Latest N weeks**
+returns to that view. GitHub only reports whole weeks, so the start moves back to its
+Sunday (UTC) and the period stops at the week of the last refresh; the page shows
+the period actually used. Switch **Chart** to **Pie** to see each
+developer's or repository's share of the period total instead. Developers or
+repositories beyond the eighth largest are combined into **Others**.
+
+- A developer ID is counted when it matches a GitHub username (case-insensitive) or
+  numeric user ID, the same rule used for preferred assignees.
+- GitHub computes these statistics on demand. A refresh waits a few seconds for
+  them; any repository still being computed keeps its previous data and is
+  flagged on the page, so refresh again a minute later.
+- Statistics cover each repository's default branch only and attribute commits by
+  commit email, so squash merges count once, unmerged branches are excluded, and
+  commits made with an email not linked to a GitHub account are not counted.
+- GitHub's statistics endpoints need only **Metadata: Read-only**, which every
+  fine-grained token includes.

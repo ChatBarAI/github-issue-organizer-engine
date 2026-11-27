@@ -11,8 +11,9 @@ module GithubIssueOrganizerEngine
     validates :developer_position, numericality: { only_integer: true, greater_than: 0 }
 
     def github_assignee_matches_developer?
+      aliases = DeveloperAliases.new([ developer_id ], timeline&.try(:developer_aliases))
       [ github_assignee_id, github_assignee_login ].compact.any? do |identifier|
-        developer_id.casecmp?(identifier)
+        aliases.match?(developer_id, identifier)
       end
     end
   end

@@ -15,6 +15,7 @@
           form: { data: { turbo_confirm: "Delete all draft timelines? This cannot be undone." } } %>
       <% end %>
       <%= link_to "Current timeline", root_path, class: "tif-account-link" %>
+      <%= link_to "Commit activity", commit_activity_path, class: "tif-account-link" %>
       <%= link_to "New draft", issues_path, class: "tif-account-link" %>
     </nav>
   </header>

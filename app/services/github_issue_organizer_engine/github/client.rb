@@ -122,6 +122,43 @@ module GithubIssueOrganizerEngine
         end
       end
 
+      # Weekly commit, addition and deletion totals per contributor on the default branch.
+      # Returns nil while GitHub is still computing the statistics (HTTP 202); call again later.
+      def contributor_stats(repository)
+        raise ArgumentError, "Unknown repository" unless @repositories.include?(repository)
+
+        response = request("/repos/#{repository}/stats/contributors")
+        return nil if response.is_a?(Net::HTTPAccepted)
+        return [] if response.is_a?(Net::HTTPNoContent) || response.body.to_s.strip.empty?
+
+        contributors = JSON.parse(response.body)
+        raise Error, "GitHub returned invalid contributor statistics" unless contributors.is_a?(Array)
+
+        contributors.filter_map do |contributor|
+          author = contributor["author"]
+          next unless author.is_a?(Hash) && author["login"].present?
+
+          {
+            "login" => author.fetch("login"),
+            "id" => author["id"]&.to_s,
+            "weeks" => Array(contributor["weeks"]).filter_map do |week|
+              next unless week["c"].to_i.positive?
+
+              {
+                "week" => Time.at(week.fetch("w")).utc.to_date.iso8601,
+                "commits" => week["c"].to_i,
+                "additions" => week["a"].to_i,
+                "deletions" => week["d"].to_i
+              }
+            end
+          }
+        end
+      rescue JSON::ParserError
+        raise Error, "GitHub returned invalid contributor statistics"
+      rescue RepositoryAccessError => error
+        raise RepositoryAccessError, "Cannot access #{repository}: #{error.message}"
+      end
+
       private
 
       def search_repository(query, repository)
@@ -155,6 +192,12 @@ module GithubIssueOrganizerEngine
       end
 
       def request_json(path, query = {})
+        JSON.parse(request(path, query).body)
+      rescue JSON::ParserError, TypeError
+        raise Error, "GitHub returned an invalid response"
+      end
+
+      def request(path, query = {})
         uri = URI.join(API_ROOT, path)
         uri.query = URI.encode_www_form(query) if query.any?
 
@@ -174,7 +217,7 @@ module GithubIssueOrganizerEngine
 
         case response
         when Net::HTTPSuccess
-          JSON.parse(response.body)
+          response
         when Net::HTTPUnauthorized
           raise AuthenticationError, "GitHub rejected the configured token"
         when Net::HTTPForbidden
@@ -189,8 +232,6 @@ module GithubIssueOrganizerEngine
         else
           raise Error, "GitHub API request failed with HTTP #{response.code}"
         end
-      rescue JSON::ParserError
-        raise Error, "GitHub returned an invalid response"
       rescue SocketError, SystemCallError, Timeout::Error => error
         raise Error, "GitHub request failed: #{error.message}"
       end

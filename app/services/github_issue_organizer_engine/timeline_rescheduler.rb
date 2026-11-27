@@ -12,6 +12,8 @@ module GithubIssueOrganizerEngine
         issues: scheduler_issues,
         starts_on: @starts_on,
         developer_ids: @timeline.developer_ids,
+        manual_only_developer_ids: manual_only_developer_ids,
+        developer_aliases: @timeline.try(:developer_aliases) || {},
         ordered_issue_ids: @ordered_item_ids,
         strict_issue_order: @ordered_item_ids.present?,
         unavailability: @timeline.unavailabilities.reject(&:destroyed?).map do |period|
@@ -46,6 +48,10 @@ module GithubIssueOrganizerEngine
 
     private
 
+    def manual_only_developer_ids
+      @manual_only_developer_ids ||= Array(@timeline.try(:manual_only_developer_ids))
+    end
+
     def items_by_key
       @items_by_key ||= @timeline.items.index_by { |item| [ item.repository, item.issue_number ] }
     end
@@ -76,7 +82,10 @@ module GithubIssueOrganizerEngine
           issue["carried_work_segments"] = Array(item.work_segments)
           issue["carried_developer_id"] = item.developer_id
         end
-        issue["assigned_developer_id"] = item.developer_id unless @allow_reassignment
+        # Work already placed on a manual-only developer stays with them.
+        if !@allow_reassignment || manual_only_developer_ids.include?(item.developer_id)
+          issue["assigned_developer_id"] = item.developer_id
+        end
         issue
       end
     end

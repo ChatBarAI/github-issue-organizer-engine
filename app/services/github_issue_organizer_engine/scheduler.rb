@@ -35,6 +35,8 @@ module GithubIssueOrganizerEngine
       :needs_labels,
       :total_hours,
       :developer_ids,
+      :manual_only_developer_ids,
+      :developer_aliases,
       keyword_init: true
     ) do
       def developer_count
@@ -46,7 +48,8 @@ module GithubIssueOrganizerEngine
       end
     end
 
-    def initialize(issues:, starts_on:, developer_ids:, unavailability: [], ordered_issue_ids: [], strict_issue_order: false)
+    def initialize(issues:, starts_on:, developer_ids:, unavailability: [], ordered_issue_ids: [],
+      strict_issue_order: false, manual_only_developer_ids: [], developer_aliases: {})
       @issues = issues
       @starts_on = parse_start_date(starts_on)
       @issue_order = Array(ordered_issue_ids).each_with_index.to_h { |id, index| [ id.to_s, index ] }
@@ -55,6 +58,12 @@ module GithubIssueOrganizerEngine
       unless @developer_ids.size.between?(1, 100)
         raise ArgumentError, "Configure between 1 and 100 developer IDs in Settings"
       end
+      manual_only = Array(manual_only_developer_ids).map { |id| id.to_s.strip }
+      @manual_only_developer_ids = @developer_ids.select do |id|
+        manual_only.any? { |manual_id| manual_id.casecmp?(id) }
+      end
+      @developer_aliases = (developer_aliases || {}).to_h
+      @aliases = DeveloperAliases.new(@developer_ids, @developer_aliases)
       @unavailability = normalize_unavailability(unavailability)
     end
 
@@ -98,9 +107,13 @@ module GithubIssueOrganizerEngine
         eligible_developers = if assigned_developer_id
           developers.select { |candidate| candidate[:id].casecmp?(assigned_developer_id) }
         else
-          developers
+          developers.reject { |candidate| manual_only?(candidate[:id]) }
         end
-        raise ArgumentError, "Assigned developer is not part of this timeline" if eligible_developers.empty?
+        if eligible_developers.empty?
+          raise ArgumentError, "Assigned developer is not part of this timeline" if assigned_developer_id
+
+          raise ArgumentError, "Configure at least one developer who can be assigned issues automatically"
+        end
 
         candidate_schedules = eligible_developers.map do |candidate|
           segments = work_segments(candidate[:cursor], candidate[:id], remaining_hours)
@@ -154,7 +167,9 @@ module GithubIssueOrganizerEngine
         blocked: blocked.map { |issue| serialize_informational(issue) },
         needs_labels: missing,
         total_hours: total_hours,
-        developer_ids: @developer_ids
+        developer_ids: @developer_ids,
+        manual_only_developer_ids: @manual_only_developer_ids,
+        developer_aliases: @developer_aliases
       )
     end
 
@@ -165,7 +180,7 @@ module GithubIssueOrganizerEngine
       schedulable
         .group_by { |issue| [ scheduling_labels_for(issue)[:priority], status_for(issue) ] }
         .filter_map do |(priority, status), issues|
-          next unless issues.size > @developer_ids.size
+          next unless issues.size > automatic_developer_count
 
           {
             "priority" => priority,
@@ -339,11 +354,19 @@ module GithubIssueOrganizerEngine
 
       identifiers = [ assignee["id"], assignee["login"] ].compact.map(&:to_s)
       identifiers.each do |identifier|
-        match = @developer_ids.find { |developer_id| developer_match?(developer_id, identifier) }
+        match = @aliases.primary_for(identifier)
         return match if match
       end
 
       nil
+    end
+
+    def manual_only?(developer_id)
+      @manual_only_developer_ids.any? { |manual_id| manual_id.casecmp?(developer_id) }
+    end
+
+    def automatic_developer_count
+      [ @developer_ids.size - @manual_only_developer_ids.size, 1 ].max
     end
 
     def first_github_assignee(issue)

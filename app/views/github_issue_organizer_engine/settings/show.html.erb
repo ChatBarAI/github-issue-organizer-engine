@@ -31,14 +31,30 @@
       </div>
 
       <div class="tif-field">
-        <%= form.label :developer_ids_text, "Developer IDs" %>
+        <%= form.label :developer_ids_text, "Developer IDs (assigned automatically)" %>
         <%= form.text_area :developer_ids_text,
           rows: 6,
-          placeholder: "developer-123\ndeveloper-456",
+          placeholder: "developer-123\npersada21, ersad-sersada",
           spellcheck: false,
           required: true %>
         <p class="tif-help">
-          Enter one developer ID per line. Timeline work is distributed across these developers.
+          Enter one person per line. If someone uses more than one GitHub account, list them on
+          the same line separated by commas: commits from every account are counted, and only the
+          first ID is shown in pages. New timelines distribute work across these developers
+          automatically.
+        </p>
+      </div>
+
+      <div class="tif-field">
+        <%= form.label :manual_only_developer_ids_text, "Manual assignment only" %>
+        <%= form.text_area :manual_only_developer_ids_text,
+          rows: 4,
+          placeholder: "github-username, other-account",
+          spellcheck: false %>
+        <p class="tif-help">
+          One person per line, using the same comma format for extra accounts. These people appear on new timelines
+          but are never given issues automatically; drag an issue onto their row to assign it.
+          In-progress work they already own is still carried over.
         </p>
       </div>
 

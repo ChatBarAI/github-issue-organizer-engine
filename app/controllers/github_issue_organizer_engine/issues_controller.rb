@@ -50,7 +50,9 @@ module GithubIssueOrganizerEngine
         starts_on: starts_on,
         developer_ids: developer_ids,
         unavailability: unavailability,
-        ordered_issue_ids: ordered_issue_ids
+        ordered_issue_ids: ordered_issue_ids,
+        manual_only_developer_ids: configured_manual_only_developer_ids,
+        developer_aliases: configured_developer_aliases
       )
       ranking_groups = scheduler.tie_groups
       unless ranking_groups.empty? || tie_breaker_selected?
@@ -77,6 +79,7 @@ module GithubIssueOrganizerEngine
         total_hours: result.total_hours,
         developer_count: result.developer_count,
         developer_ids: result.developer_ids,
+        manual_only_developer_ids: result.manual_only_developer_ids,
         starts_on: starts_on,
         ends_on: result.ends_on,
         incomplete_results: github_result.incomplete_results,
@@ -164,6 +167,8 @@ module GithubIssueOrganizerEngine
           starts_on: params[:starts_on],
           developer_count: result.developer_count,
           developer_ids: result.developer_ids,
+          manual_only_developer_ids: result.manual_only_developer_ids,
+          developer_aliases: result.developer_aliases,
           query: query.filters,
           in_review_issues: result.in_review,
           blocked_issues: result.blocked,

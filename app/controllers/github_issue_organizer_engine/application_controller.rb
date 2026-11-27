@@ -33,22 +33,29 @@ module GithubIssueOrganizerEngine
       )
     end
 
-    def configured_repositories
-      return GithubIssueOrganizerEngine.configuration.repositories unless defined?(::ActiveRecord::Base)
-      return GithubIssueOrganizerEngine.configuration.repositories unless Setting.table_exists?
+    # Settings are loaded once per request; nil when the table is not available yet.
+    def organizer_setting
+      return @organizer_setting if defined?(@organizer_setting)
 
-      Setting.current.repositories
+      @organizer_setting = (Setting.current if defined?(::ActiveRecord::Base) && Setting.table_exists?)
     rescue ::ActiveRecord::ConnectionNotEstablished
-      GithubIssueOrganizerEngine.configuration.repositories
+      @organizer_setting = nil
+    end
+
+    def configured_repositories
+      organizer_setting ? organizer_setting.repositories : GithubIssueOrganizerEngine.configuration.repositories
     end
 
     def configured_developer_ids
-      return [] unless defined?(::ActiveRecord::Base)
-      return [] unless Setting.table_exists?
+      Array(organizer_setting&.developer_ids)
+    end
 
-      Setting.current.developer_ids
-    rescue ::ActiveRecord::ConnectionNotEstablished
-      []
+    def configured_developer_aliases
+      (organizer_setting.try(:developer_aliases) || {}).to_h
+    end
+
+    def configured_manual_only_developer_ids
+      Array(organizer_setting.try(:manual_only_developer_ids))
     end
   end
 end

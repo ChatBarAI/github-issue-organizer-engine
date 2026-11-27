@@ -13,6 +13,7 @@
       <%= link_to "Current timeline", root_path, class: "tif-account-link" %>
       <%= link_to "Settings", settings_path, class: "tif-account-link" %>
       <%= link_to "Timelines", timelines_path, class: "tif-account-link" %>
+      <%= link_to "Commit activity", commit_activity_path, class: "tif-account-link" %>
       <%= link_to github_identity_path, class: "tif-account-link" do %>
         <% if @github_identity %>
           GitHub: @<%= @github_identity.github_login %>

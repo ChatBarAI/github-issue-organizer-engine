@@ -16,18 +16,54 @@ function element() {
 }
 
 function setup(fetch) {
-  const button = element(), dialog = element(), content = element(), retry = element(), close = element(), save = element();
+  const button = element(), dialog = element(), content = element(), retry = element(), close = element(), save = element(), progress = element(), window = element();
   button.dataset.milestonesUrl = '/timelines/42/milestones?return_view=show';
   dialog.querySelector = selector => ({
-    '[data-milestones-content]': content, '[data-retry-milestones]': retry, '[data-close-milestones]': close, '[data-save-milestones]': save
+    '[data-milestones-content]': content, '[data-retry-milestones]': retry, '[data-close-milestones]': close, '[data-save-milestones]': save,
+    '[data-milestones-progress]': progress
   })[selector];
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; dialog.listeners.close(); };
-  const context = vm.createContext({ button, fetch, document: { querySelector: () => dialog } });
+  const context = vm.createContext({ button, fetch, window, document: { querySelector: () => dialog } });
   vm.runInContext(initialize + '\ninitializeMilestonesDialog(button);\ninitializeMilestonesDialog(button);', context);
-  return { button, dialog, content, retry, close, save };
+  return { button, dialog, content, retry, close, save, progress, window };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('refresh shows progress, allows the form submission, and blocks duplicate submissions', async () => {
+  const ui = setup(async () => ({ ok: true, text: async () => '<form>Milestones</form>' }));
+  ui.button.listeners.click();
+  await settle();
+  const event = {
+    target: { id: 'tif-milestones-form' }, defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; }
+  };
+  ui.dialog.listeners.submit(event);
+  assert.equal(event.defaultPrevented, false);
+  assert.equal(ui.save.disabled, true);
+  assert.equal(ui.save.textContent, 'Refreshing…');
+  assert.equal(ui.save.attributes['aria-busy'], 'true');
+  assert.equal(ui.progress.hidden, false);
+  assert.match(ui.progress.textContent, /Updating milestones and GitHub issue status/);
+  ui.dialog.listeners.submit(event);
+  assert.equal(event.defaultPrevented, true);
+
+  ui.content.querySelector = () => ({});
+  ui.window.listeners.pageshow({ persisted: true });
+  assert.equal(ui.save.disabled, false);
+  assert.equal(ui.save.textContent, 'Refresh');
+  assert.equal(ui.save.attributes['aria-busy'], undefined);
+  assert.equal(ui.progress.hidden, true);
+});
+
+test('a canceled submission does not start the refresh indicator', async () => {
+  const ui = setup(async () => ({ ok: true, text: async () => '<form>Milestones</form>' }));
+  ui.button.listeners.click();
+  await settle();
+  ui.dialog.listeners.submit({ target: { id: 'tif-milestones-form' }, defaultPrevented: true });
+  assert.equal(ui.save.disabled, false);
+  assert.equal(ui.progress.hidden, true);
+});
 
 test('opening loads the picker on demand and closing discards unsaved selections', async () => {
   const calls = [];

@@ -1,0 +1,196 @@
+<% content_for :title, "Commit activity · Team Issue Finder" %>
+
+<div class="github-issue-organizer-engine">
+  <header class="tif-heading">
+    <div>
+      <h1 title="Weekly commits by the developers in Settings, combined across every configured repository.">Commit activity</h1>
+    </div>
+    <nav class="tif-heading-links" aria-label="Commit activity navigation">
+      <%= button_to refresh_commit_activity_path(@chart ? commit_activity_view_params(@chart) : {}),
+        class: "tif-primary",
+        form: { class: "tif-commit-activity-refresh" },
+        data: { turbo_submits_with: "Refreshing…", disable_with: "Refreshing…" },
+        title: "Fetch the latest contributor statistics from GitHub for every configured repository" do %>Refresh<% end %>
+      <%= link_to "Current timeline", root_path, class: "tif-account-link" %>
+      <%= link_to "Timelines", timelines_path, class: "tif-account-link" %>
+      <%= link_to "Settings", settings_path, class: "tif-account-link" %>
+    </nav>
+  </header>
+
+  <% if @snapshot.nil? %>
+    <section class="tif-panel tif-commit-activity">
+      <h2>No commit data yet</h2>
+      <p class="tif-help">
+        Select <strong>Refresh</strong> to load commit statistics from GitHub. The first refresh can take a few
+        seconds while GitHub prepares the statistics.
+      </p>
+    </section>
+  <% else %>
+    <% chart = @chart %>
+    <% metric_label = commit_activity_metric_label(chart.metric) %>
+    <section class="tif-panel tif-commit-activity" data-commit-activity>
+      <div class="tif-commit-activity-meta">
+        <div class="tif-commit-activity-summary">
+          <p class="tif-help">
+            Last refreshed <%= l @snapshot.captured_at, format: :long %> ·
+            <%= pluralize @snapshot.repositories.size, "repository" %> ·
+            <%= pluralize @snapshot.developer_ids.size, "developer" %>
+          </p>
+          <p class="tif-commit-activity-showing" role="status">
+            Showing <strong><%= commit_activity_period_label(chart) %></strong> (<%= pluralize chart.weeks.size, "week" %>)
+          </p>
+        </div>
+        <% if @snapshot.pending_repositories.any? %>
+          <p class="tif-commit-activity-warning" role="status">
+            GitHub was still calculating statistics for <%= @snapshot.pending_repositories.to_sentence %>.
+            Data from the previous refresh is shown for those repositories. Refresh again in a minute.
+          </p>
+        <% end %>
+      </div>
+
+      <div class="tif-commit-activity-controls">
+        <nav aria-label="Chart type">
+          <span>Chart</span>
+          <% { "bars" => "Bars", "pie" => "Pie" }.each do |value, label| %>
+            <%= link_to label, commit_activity_view_path(chart, style: value), aria: { current: (chart.style == value ? "true" : nil) } %>
+          <% end %>
+        </nav>
+        <nav aria-label="Group by">
+          <span>Group by</span>
+          <% { "developer" => "Developer", "repository" => "Repository" }.each do |value, label| %>
+            <%= link_to label, commit_activity_view_path(chart, group: value), aria: { current: (chart.group == value ? "true" : nil) } %>
+          <% end %>
+        </nav>
+        <nav aria-label="Measure">
+          <span>Measure</span>
+          <% GithubIssueOrganizerEngine::CommitActivityChart::METRICS.each do |value| %>
+            <%= link_to commit_activity_metric_label(value), commit_activity_view_path(chart, metric: value), aria: { current: (chart.metric == value ? "true" : nil) } %>
+          <% end %>
+        </nav>
+        <%= form_with url: commit_activity_path, method: :get, local: true, data: { turbo: false }, html: { class: "tif-commit-activity-period-form", "aria-label": "Period" } do %>
+          <% commit_activity_view_params(chart).except(:weeks, :from).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+          <%= label_tag "commit-activity-from", "Start" %>
+          <%= date_field_tag :from, (chart.from if chart.fixed_start), id: "commit-activity-from",
+            title: "Leave empty to show the latest weeks up to the last refresh" %>
+          <%= label_tag "commit-activity-weeks", "Weeks" %>
+          <%= number_field_tag :weeks, chart.requested_weeks, id: "commit-activity-weeks", min: 1,
+            max: GithubIssueOrganizerEngine::CommitActivityChart::MAX_WEEKS, required: true %>
+          <%= submit_tag "Show", name: nil, class: "tif-account-link" %>
+        <% end %>
+        <% if chart.fixed_start %>
+          <%= link_to "Latest #{pluralize chart.requested_weeks, 'week'}", commit_activity_view_path(chart, from: nil),
+            class: "tif-commit-activity-latest", title: "Show the #{pluralize chart.requested_weeks, 'week'} up to the last refresh" %>
+        <% end %>
+      </div>
+
+      <% if chart.rounded || chart.truncated %>
+        <p class="tif-help tif-commit-activity-period-notes">
+          <% if chart.rounded %>The start moves back to Sunday because GitHub reports commits in Sunday–Saturday weeks (UTC).<% end %>
+          <% if chart.truncated %>Only <%= pluralize chart.weeks.size, "week" %> of data exist from this start up to the last refresh.<% end %>
+        </p>
+      <% end %>
+
+      <dl class="tif-commit-activity-totals">
+        <div><dt>Commits</dt><dd><%= number_with_delimiter chart.commits %></dd></div>
+        <div><dt>Lines added</dt><dd><%= number_with_delimiter chart.additions %></dd></div>
+        <div><dt>Lines deleted</dt><dd><%= number_with_delimiter chart.deletions %></dd></div>
+        <div><dt>Average commits per week</dt><dd><%= number_with_delimiter((chart.commits / chart.weeks.size.to_f).round(1)) %></dd></div>
+      </dl>
+
+      <% if chart.series.empty? %>
+        <p class="tif-help">No commits by the configured developers between <%= commit_activity_period_label(chart) %>.</p>
+      <% elsif chart.style == "pie" %>
+        <% slices = commit_activity_slices(chart) %>
+        <div class="tif-commit-activity-pie">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" role="img"
+            aria-labelledby="commit-activity-pie-title commit-activity-pie-description" class="tif-commit-activity-pie-chart">
+            <title id="commit-activity-pie-title">Share of <%= metric_label.downcase %> by <%= chart.group %></title>
+            <desc id="commit-activity-pie-description">Share of <%= metric_label.downcase %> from <%= commit_activity_period_label(chart) %>. Exact values are listed beside the chart.</desc>
+            <% slices.each do |slice| %>
+              <% if slice[:path] %>
+                <path d="<%= slice[:path] %>" fill="<%= slice[:color] %>" data-commit-series="<%= slice[:label] %>"><title><%= slice[:label] %>: <%= number_with_delimiter slice[:total] %> (<%= slice[:percent] %>%)<% if slice[:split] %>&#10;<%= slice[:split] %><% end %></title></path>
+              <% else %>
+                <circle cx="110" cy="110" r="100" fill="<%= slice[:color] %>" data-commit-series="<%= slice[:label] %>"><title><%= slice[:label] %>: <%= number_with_delimiter slice[:total] %> (100%)<% if slice[:split] %>&#10;<%= slice[:split] %><% end %></title></circle>
+              <% end %>
+            <% end %>
+          </svg>
+          <table class="tif-commit-activity-pie-legend">
+            <caption class="tif-help"><%= commit_activity_period_label(chart) %></caption>
+            <thead><tr><th scope="col"><%= chart.group == "developer" ? "Developer" : "Repository" %></th><th scope="col"><%= metric_label %></th><th scope="col">Share</th></tr></thead>
+            <tbody>
+              <% slices.each do |slice| %>
+                <tr>
+                  <th scope="row"><span style="background: <%= slice[:color] %>" aria-hidden="true"></span><%= commit_activity_series_label(slice[:label], slice[:split]) %></th>
+                  <td><%= number_with_delimiter slice[:total] %></td>
+                  <td><%= slice[:percent] %>%</td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% else %>
+        <div class="tif-issue-history-plot">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200" role="img"
+            aria-labelledby="commit-activity-title commit-activity-description" class="tif-issue-history-chart tif-commit-activity-chart">
+            <title id="commit-activity-title"><%= metric_label %> per week by <%= chart.group %></title>
+            <desc id="commit-activity-description">Stacked weekly <%= metric_label.downcase %> from <%= commit_activity_period_label(chart) %>. Exact values are listed in the table below.</desc>
+            <% commit_activity_gridlines(chart).each do |line| %>
+              <line x1="44" y1="<%= line[:y] %>" x2="790" y2="<%= line[:y] %>" stroke="currentColor" opacity="0.1" />
+              <text x="38" y="<%= line[:y] + 4 %>" text-anchor="end" fill="currentColor" font-size="10"><%= number_with_delimiter line[:value] %></text>
+            <% end %>
+            <text x="44" y="12" fill="currentColor" font-size="10"><%= metric_label %></text>
+            <% commit_activity_bars(chart).each do |bar| %>
+              <rect x="<%= bar[:x] %>" y="<%= bar[:y] %>" width="<%= bar[:width] %>" height="<%= bar[:height] %>" fill="<%= bar[:color] %>" data-commit-series="<%= bar[:label] %>">
+                <title><%= bar[:label] %>: <%= number_with_delimiter bar[:count] %> of <%= number_with_delimiter bar[:total] %> · week of <%= l bar[:week], format: :long %><% if bar[:split] %>&#10;<%= bar[:split] %><% end %></title>
+              </rect>
+            <% end %>
+            <% commit_activity_ticks(chart).each do |tick| %>
+              <text x="<%= tick[:x] %>" y="194" text-anchor="middle" fill="currentColor" font-size="10"><%= l tick[:week], format: chart.weeks.size > 52 ? "%b %Y" : "%d %b" %></text>
+            <% end %>
+          </svg>
+        </div>
+        <ul class="tif-issue-history-legend tif-commit-activity-legend" aria-label="Chart legend">
+          <% chart.series.each do |entry| %>
+            <li><span style="background: <%= entry.color %>" aria-hidden="true"></span><%= commit_activity_series_label(entry.label, commit_activity_account_split(entry)) %><strong><%= number_with_delimiter entry.total %></strong></li>
+          <% end %>
+        </ul>
+
+        <details>
+          <summary>Weekly values</summary>
+          <div class="tif-issue-history-table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Week of</th>
+                  <th scope="col">Total</th>
+                  <% chart.series.each do |entry| %><th scope="col"><%= entry.label %></th><% end %>
+                </tr>
+              </thead>
+              <tbody>
+                <% chart.weeks.each_with_index.reverse_each do |week, position| %>
+                  <tr>
+                    <th scope="row"><%= l week, format: :long %></th>
+                    <td><%= number_with_delimiter chart.totals[position] %></td>
+                    <% chart.series.each do |entry| %><td><%= number_with_delimiter entry.counts[position] %></td><% end %>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      <% end %>
+
+      <% if chart.inactive_developer_ids.any? %>
+        <p class="tif-help">
+          No commits found in this period for <%= chart.inactive_developer_ids.to_sentence %>.
+          Developer IDs (or their comma-separated aliases in Settings) must match a GitHub username or numeric user ID to be counted.
+        </p>
+      <% end %>
+      <p class="tif-help">
+        Counts come from GitHub contributor statistics: commits on each repository's default branch, attributed
+        to GitHub accounts by commit email. Squash merges count as one commit, unmerged branches are not included,
+        and GitHub reports zero lines for repositories with 10,000 or more commits. Weeks start on Sunday (UTC).
+      </p>
+    </section>
+  <% end %>
+</div>

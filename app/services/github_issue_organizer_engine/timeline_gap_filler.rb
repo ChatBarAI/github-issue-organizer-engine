@@ -30,6 +30,8 @@ module GithubIssueOrganizerEngine
           issues: eligible.map { |item| scheduler_issue(item) },
           starts_on: @from_date,
           developer_ids: @timeline.developer_ids,
+          manual_only_developer_ids: Array(@timeline.try(:manual_only_developer_ids)),
+          developer_aliases: @timeline.try(:developer_aliases) || {},
           ordered_issue_ids: eligible.map(&:id),
           strict_issue_order: true,
           unavailability: unavailable

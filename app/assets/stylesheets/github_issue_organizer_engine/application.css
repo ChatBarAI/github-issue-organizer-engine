@@ -369,6 +369,29 @@
   opacity: 0.55;
 }
 
+[data-save-milestones][aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.5em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tif-milestones-spin 0.8s linear infinite;
+}
+
+@keyframes tif-milestones-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-save-milestones][aria-busy="true"]::before {
+    animation: none;
+  }
+}
+
 .github-issue-organizer-engine button.tif-account-link {
   min-height: 0;
   padding: 7px 11px;
@@ -733,7 +756,21 @@
 }
 
 .tif-timeline-developer {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 4px;
   border-top: 1px solid var(--tif-border);
+  overflow-wrap: anywhere;
+}
+
+.tif-manual-only-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--tif-border);
+  border-radius: 999px;
+  color: var(--tif-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .tif-timeline-axis,
@@ -1784,7 +1821,7 @@
   gap: 0.4rem;
 }
 
-.tif-issue-history-legend span {
+.tif-issue-history-legend span[aria-hidden="true"] {
   width: 0.8rem;
   height: 0.8rem;
   border-radius: 50%;
@@ -2470,4 +2507,243 @@
 .tif-milestone-github-link:focus-visible {
   outline: 2px solid var(--tif-accent);
   outline-offset: 2px;
+}
+
+/* Commit activity */
+.github-issue-organizer-engine .tif-commit-activity {
+  display: grid;
+  gap: 16px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-refresh {
+  display: inline;
+  margin: 0;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-meta p {
+  margin: 0;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-warning {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, #f59e0b 60%, var(--tif-border));
+  border-radius: 6px;
+  background: color-mix(in srgb, #f59e0b 10%, var(--tif-panel));
+}
+
+.github-issue-organizer-engine .tif-commit-activity-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-controls nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-controls span {
+  margin-right: 4px;
+  color: var(--tif-muted);
+  font-size: 0.85rem;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-controls a {
+  padding: 4px 10px;
+  border: 1px solid var(--tif-border);
+  border-radius: 6px;
+  color: var(--tif-text);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-controls a[aria-current="true"] {
+  border-color: var(--tif-accent);
+  background: var(--tif-accent);
+  color: #ffffff;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-controls a:focus-visible {
+  outline: 2px solid var(--tif-accent);
+  outline-offset: 2px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-totals div {
+  padding: 10px 12px;
+  border: 1px solid var(--tif-border);
+  border-radius: 6px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-totals dt {
+  color: var(--tif-muted);
+  font-size: 0.8rem;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-totals dd {
+  margin: 4px 0 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-chart rect:hover {
+  opacity: 0.8;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-legend {
+  margin: 0;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-legend strong {
+  margin-left: 4px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 40px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-chart {
+  width: min(100%, 280px);
+  height: auto;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-chart path,
+.github-issue-organizer-engine .tif-commit-activity-pie-chart circle {
+  stroke: var(--tif-panel);
+  stroke-width: 1.5;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-chart :is(path, circle):hover {
+  opacity: 0.8;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-legend {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-legend caption {
+  text-align: left;
+  padding-bottom: 4px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-legend th,
+.github-issue-organizer-engine .tif-commit-activity-pie-legend td {
+  padding: 4px 12px 4px 0;
+  text-align: left;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-legend td {
+  text-align: right;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-legend tbody th {
+  font-weight: normal;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-pie-legend span[aria-hidden="true"] {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+
+.github-issue-organizer-engine .tif-commit-activity-period-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-form input[type="number"] {
+  width: 5em;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-form input:not([type="submit"]) {
+  padding: 4px 6px;
+  border: 1px solid var(--tif-border);
+  border-radius: 6px;
+  background: var(--tif-panel);
+  color: var(--tif-text);
+  font: inherit;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-showing {
+  margin: 0;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-form label {
+  display: inline;
+  margin: 0;
+  color: var(--tif-muted);
+  font-weight: normal;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-form input:not([type="submit"]) {
+  display: inline-block;
+  width: auto;
+  min-height: 0;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-form input[type="number"] {
+  width: 5em;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-form input[type="submit"] {
+  padding: 4px 12px;
+}
+
+
+.github-issue-organizer-engine .tif-commit-activity-latest {
+  font-size: 0.85rem;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-controls {
+  align-items: center;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-form input[type="submit"] {
+  min-height: 0;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+}
+
+.github-issue-organizer-engine .tif-commit-activity-period-notes {
+  margin: -8px 0 0;
+}
+
+/* A developer whose commits come from combined GitHub accounts; hover shows the split. */
+.github-issue-organizer-engine .tif-commit-activity-split {
+  white-space: nowrap;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
 }

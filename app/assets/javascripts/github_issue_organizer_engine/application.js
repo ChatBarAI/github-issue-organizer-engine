@@ -1313,8 +1313,36 @@
     const content = dialog.querySelector("[data-milestones-content]");
     const retry = dialog.querySelector("[data-retry-milestones]");
     const save = dialog.querySelector("[data-save-milestones]");
+    const progress = dialog.querySelector("[data-milestones-progress]");
+    let refreshing = false;
+    const resetRefresh = () => {
+      refreshing = false;
+      save.textContent = "Refresh";
+      save.removeAttribute("aria-busy");
+      progress.hidden = true;
+    };
+    dialog.addEventListener("submit", event => {
+      if (event.target.id !== "tif-milestones-form" || event.defaultPrevented) return;
+      if (refreshing) {
+        event.preventDefault();
+        return;
+      }
+      refreshing = true;
+      save.disabled = true;
+      save.textContent = "Refreshing…";
+      save.setAttribute("aria-busy", "true");
+      progress.textContent = "Updating milestones and GitHub issue status. This may take a moment.";
+      progress.hidden = false;
+    });
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) {
+        resetRefresh();
+        save.disabled = !content.querySelector("#tif-milestones-form");
+      }
+    });
     let requestVersion = 0;
     const load = async () => {
+      resetRefresh();
       const version = ++requestVersion;
       content.textContent = "Loading milestones…";
       content.setAttribute("aria-busy", "true");
