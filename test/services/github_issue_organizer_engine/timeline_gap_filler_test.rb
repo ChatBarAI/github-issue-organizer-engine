@@ -5,15 +5,29 @@ module GithubIssueOrganizerEngine
   class TimelineGapFillerTest < Minitest::Test
     Item = Struct.new(:id, :repository, :issue_number, :title, :url, :priority,
       :effort_hours, :developer_id, :starts_on, :ends_on, :work_segments, :position,
-      :manually_assigned, keyword_init: true) do
+      :manually_assigned, :pinned_starts_at, keyword_init: true) do
       def update!(attributes)
         attributes.each { |key, value| public_send("#{key}=", value) }
       end
     end
-    Timeline = Struct.new(:items, :developer_ids, :unavailabilities, :starts_on, keyword_init: true) do
+    Timeline = Struct.new(:items, :developer_ids, :unavailabilities, :starts_on, :manual_only_developer_ids,
+      keyword_init: true) do
       def transaction
         yield
       end
+    end
+
+    def test_filling_gaps_releases_pinned_start_times
+      pinned = item(1, "lead", "2026-09-16", 4)
+      pinned.pinned_starts_at = Time.utc(2026, 9, 16, 9)
+      timeline = timeline([pinned])
+      timeline.developer_ids = ["a", "lead"]
+      timeline.manual_only_developer_ids = ["lead"]
+
+      TimelineGapFiller.new(timeline: timeline, from_date: "2026-09-11").call
+
+      assert_nil pinned.pinned_starts_at
+      assert_equal Date.new(2026, 9, 11), pinned.starts_on
     end
 
     def test_cutoff_preserves_spanning_work_and_assignments_and_current_queue_order

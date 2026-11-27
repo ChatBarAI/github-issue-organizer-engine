@@ -51,6 +51,27 @@ module GithubIssueOrganizerEngine
       assert CommitActivityChart.new(group: "repository", snapshot: snap).call.series.all? { |entry| entry.account_counts.nil? }
     end
 
+    def test_hidden_series_are_left_out_of_the_chart_and_totals_but_listed
+      snap = snapshot([
+        row("2026-11-22", "alice", "example/one", 3, 10, 4),
+        row("2026-11-22", "bob", "example/two", 5, 1, 1),
+        row("2025-01-05", "carol", "example/one", 99)
+      ])
+
+      chart = CommitActivityChart.new(snapshot: snap, weeks: "13", hidden: [ "BOB", "carol", "nobody", "" ]).call
+
+      assert_equal %w[alice], chart.series.map(&:label)
+      assert_equal [ 3, 10, 4 ], [ chart.commits, chart.additions, chart.deletions ]
+      assert_equal 3, chart.maximum
+      assert_equal %w[bob carol], chart.hidden
+      assert_equal [ [ "bob", 5 ], [ "carol", 0 ] ], chart.hidden_series.map { |entry| [ entry.label, entry.total ] }
+      assert_equal [ "carol" ], chart.inactive_developer_ids, "hiding does not mark a developer inactive"
+
+      by_repository = CommitActivityChart.new(snapshot: snap, group: "repository", weeks: "13", hidden: [ "example/one" ]).call
+      assert_equal %w[example/two], by_repository.series.map(&:label)
+      assert_equal %w[example/one], by_repository.hidden
+    end
+
     def test_groups_by_repository_and_measures_lines_changed
       chart = CommitActivityChart.new(group: "repository", metric: "lines", snapshot: snapshot([
         row("2026-11-22", "alice", "example/one", 3, 10, 4),

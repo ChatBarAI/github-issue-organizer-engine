@@ -14,6 +14,7 @@ module GithubIssueOrganizerEngine
       :effort_hours,
       :ends_on,
       :developer_position,
+      :pinned_starts_at,
       keyword_init: true
     ) do
       def update!(attributes)
@@ -21,7 +22,8 @@ module GithubIssueOrganizerEngine
       end
     end
 
-    FakeTimeline = Struct.new(:developer_ids, :items, :starts_on, :unavailabilities, keyword_init: true) do
+    FakeTimeline = Struct.new(:developer_ids, :items, :starts_on, :unavailabilities, :manual_only_developer_ids,
+      keyword_init: true) do
       def transaction
         yield
       end
@@ -164,6 +166,37 @@ module GithubIssueOrganizerEngine
       end
       assert_equal original_moving, moving.to_h
       assert_equal original_other, other.to_h
+    end
+
+    def test_slot_drop_pins_start_time_only_for_manual_only_developers
+      lead_item = fake_item(1, "developer-a", 1)
+      lead_item.effort_hours = 4
+      auto_item = fake_item(2, "developer-a", 2)
+      auto_item.effort_hours = 4
+      timeline = FakeTimeline.new(developer_ids: ["developer-a", "lead"], manual_only_developer_ids: ["lead"],
+        items: [lead_item, auto_item], starts_on: Date.new(2026, 9, 1), unavailabilities: [])
+
+      TimelineItemMover.new(timeline: timeline, item: lead_item, developer_id: "lead",
+        starts_at: "2026-09-14T09:00:00+00:00").call
+      TimelineItemMover.new(timeline: timeline, item: auto_item, developer_id: "developer-a",
+        starts_at: "2026-09-15T09:00:00+00:00").call
+
+      assert_equal DateTime.iso8601("2026-09-14T09:00:00+00:00"), lead_item.pinned_starts_at
+      assert_nil auto_item.pinned_starts_at
+    end
+
+    def test_queue_move_clears_a_pinned_start_time
+      item = fake_item(1, "lead", 1)
+      item.pinned_starts_at = DateTime.iso8601("2026-09-14T09:00:00+00:00")
+      timeline = FakeTimeline.new(developer_ids: ["developer-a", "lead"], manual_only_developer_ids: ["lead"],
+        items: [item], starts_on: Date.new(2026, 9, 1), unavailabilities: [])
+      rescheduler = Object.new.tap { |object| object.define_singleton_method(:call) { timeline } }
+
+      TimelineRescheduler.stub(:new, ->(**) { rescheduler }) do
+        TimelineItemMover.new(timeline: timeline, item: item, developer_id: "lead").call
+      end
+
+      assert_nil item.pinned_starts_at
     end
 
     private

@@ -4,7 +4,7 @@ module GithubIssueOrganizerEngine
       @snapshot = CommitActivitySnapshot.latest
       @chart = CommitActivityChart.new(
         snapshot: @snapshot, group: params[:group], metric: params[:metric], style: params[:style],
-        weeks: params[:weeks], from: params[:from]
+        weeks: params[:weeks], from: params[:from], hidden: view_params[:hidden]
       ).call if @snapshot
     end
 
@@ -34,7 +34,7 @@ module GithubIssueOrganizerEngine
     private
 
     def view_params
-      params.permit(:style, :group, :metric, :weeks, :from).to_h.compact_blank
+      params.permit(:style, :group, :metric, :weeks, :from, hidden: []).to_h.compact_blank
     end
   end
 end

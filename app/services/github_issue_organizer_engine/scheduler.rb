@@ -91,19 +91,15 @@ module GithubIssueOrganizerEngine
         { id: id, position: index + 1, cursor: workday_start(next_workday(@starts_on)) }
       end
       total_hours = 0
+      pinned = reserve_pinned_work(schedulable)
 
       scheduled = schedulable.each_with_index.map do |issue, index|
         labels = scheduling_labels_for(issue)
         hours = EFFORT_HOURS.fetch(labels[:effort])
         history = historical_segments(issue)
-        historical_hours = history.sum { |segment| (DateTime.iso8601(segment.fetch("ends_at")) - DateTime.iso8601(segment.fetch("starts_at"))) * 24 }
-        remaining_hours = [hours - historical_hours, 0].max
+        remaining_hours = remaining_hours_for(issue)
         preferred_developer_id = preferred_developer_id_for(issue)
-        carried_developer_id = @developer_ids.find do |id|
-          developer_match?(id, issue["carried_developer_id"])
-        end
-        assigned_developer_id = (carried_developer_id || issue["assigned_developer_id"]).to_s.strip
-        assigned_developer_id = nil if assigned_developer_id.empty?
+        assigned_developer_id = assigned_developer_id_for(issue)
         eligible_developers = if assigned_developer_id
           developers.select { |candidate| candidate[:id].casecmp?(assigned_developer_id) }
         else
@@ -115,18 +111,24 @@ module GithubIssueOrganizerEngine
           raise ArgumentError, "Configure at least one developer who can be assigned issues automatically"
         end
 
-        candidate_schedules = eligible_developers.map do |candidate|
-          segments = work_segments(candidate[:cursor], candidate[:id], remaining_hours)
-          [ candidate, segments ]
+        if (reservation = pinned[issue.object_id])
+          # Pinned work keeps its reserved time and does not move the developer's queue.
+          developer = developers.find { |candidate| candidate[:id] == reservation.fetch(:developer_id) }
+          segments = reservation.fetch(:segments)
+        else
+          candidate_schedules = eligible_developers.map do |candidate|
+            segments = work_segments(candidate[:cursor], candidate[:id], remaining_hours)
+            [ candidate, segments ]
+          end
+          developer, segments = candidate_schedules.min_by do |candidate, candidate_segments|
+            [
+              candidate_segments.empty? ? candidate[:cursor] : DateTime.iso8601(candidate_segments.last.fetch("ends_at")),
+              developer_match?(candidate[:id], preferred_developer_id) ? 0 : 1,
+              candidate[:position]
+            ]
+          end
+          developer[:cursor] = DateTime.iso8601(segments.last.fetch("ends_at")) unless segments.empty?
         end
-        developer, segments = candidate_schedules.min_by do |candidate, candidate_segments|
-          [
-            candidate_segments.empty? ? candidate[:cursor] : DateTime.iso8601(candidate_segments.last.fetch("ends_at")),
-            developer_match?(candidate[:id], preferred_developer_id) ? 0 : 1,
-            candidate[:position]
-          ]
-        end
-        developer[:cursor] = DateTime.iso8601(segments.last.fetch("ends_at")) unless segments.empty?
         segments = history + segments
         starts_on = DateTime.iso8601(segments.first.fetch("starts_at")).to_date
         ends_on = DateTime.iso8601(segments.last.fetch("ends_at")).to_date
@@ -200,6 +202,47 @@ module GithubIssueOrganizerEngine
     end
 
     private
+
+    # Issues dropped into a chosen slot on a manual-only developer's row keep that start
+    # time (or the next free time after it). Their time is reserved before the queue is
+    # laid out, so the developer's other work fills in around them. Pins are ignored for
+    # all other developers, who keep the automatic back-to-back layout.
+    def reserve_pinned_work(issues)
+      @reserved = []
+      pins = issues.filter_map do |issue|
+        pinned_at = issue["pinned_starts_at"].presence
+        developer_id = assigned_developer_id_for(issue)
+        next unless pinned_at && developer_id && manual_only?(developer_id)
+
+        developer_id = @developer_ids.find { |id| id.casecmp?(developer_id) }
+        [ issue, developer_id, parse_datetime(pinned_at).new_offset(0) ]
+      end
+
+      earliest = workday_start(next_workday(@starts_on))
+      pins.sort_by { |_, _, pinned_at| pinned_at }.to_h do |issue, developer_id, pinned_at|
+        segments = work_segments([ pinned_at, earliest ].max, developer_id, remaining_hours_for(issue))
+        segments.each do |segment|
+          @reserved << { developer_id: developer_id, starts_at: DateTime.iso8601(segment.fetch("starts_at")),
+            ends_at: DateTime.iso8601(segment.fetch("ends_at")) }
+        end
+        [ issue.object_id, { developer_id: developer_id, segments: segments } ]
+      end
+    end
+
+    def assigned_developer_id_for(issue)
+      carried_developer_id = @developer_ids.find do |id|
+        developer_match?(id, issue["carried_developer_id"])
+      end
+      (carried_developer_id || issue["assigned_developer_id"]).to_s.strip.presence
+    end
+
+    def remaining_hours_for(issue)
+      hours = EFFORT_HOURS.fetch(scheduling_labels_for(issue)[:effort])
+      historical_hours = historical_segments(issue).sum do |segment|
+        (DateTime.iso8601(segment.fetch("ends_at")) - DateTime.iso8601(segment.fetch("starts_at"))) * 24
+      end
+      [ hours - historical_hours, 0 ].max
+    end
 
     # Only recorded work before the new timeline boundary consumes past effort.
     def historical_segments(issue)
@@ -298,7 +341,7 @@ module GithubIssueOrganizerEngine
     end
 
     def unavailable_for(developer_id)
-      @unavailability.select { |period| period[:developer_id] == developer_id }
+      (@unavailability + Array(@reserved)).select { |period| period[:developer_id] == developer_id }
     end
 
     def scheduling_labels_for(issue)

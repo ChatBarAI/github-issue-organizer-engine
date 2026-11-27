@@ -8,7 +8,48 @@ module GithubIssueOrganizerEngine
 
     def commit_activity_view_params(chart)
       { style: chart.style, group: chart.group, metric: chart.metric, weeks: chart.requested_weeks,
-        from: (chart.from.iso8601 if chart.fixed_start) }.compact
+        from: (chart.from.iso8601 if chart.fixed_start), hidden: chart.hidden.presence }.compact
+    end
+
+    # Hidden labels belong to one grouping, so switching group shows everything again.
+    def commit_activity_group_path(chart, group)
+      commit_activity_view_path(chart, group: group, hidden: (chart.hidden.presence if group == chart.group))
+    end
+
+    def commit_activity_toggle_path(chart, label)
+      hidden = chart.hidden.any? { |entry| entry.casecmp?(label) } ? chart.hidden.reject { |entry| entry.casecmp?(label) } : chart.hidden + [ label ]
+      commit_activity_view_path(chart, hidden: hidden.presence)
+    end
+
+    # Legend entry: clicking toggles the series; "Others" is an aggregate and is not a link.
+    def commit_activity_legend_item(chart, label:, color:, total:, split: nil, hidden: false)
+      swatch = tag.span(style: ("background: #{color}" unless hidden), aria: { hidden: true })
+      content = safe_join([ swatch, commit_activity_series_label(label, split), tag.strong(number_with_delimiter(total)) ])
+      return tag.li(content) if !hidden && label.start_with?("Others (")
+
+      action = hidden ? "Show" : "Hide"
+      tag.li(class: ("is-hidden" if hidden)) do
+        link_to content, commit_activity_toggle_path(chart, label), class: "tif-commit-activity-toggle",
+          title: "#{action} #{label} in the chart"
+      end
+    end
+
+    # Pie legend label cell: a toggle link, except for the "Others" aggregate.
+    def commit_activity_pie_label(chart, label:, color:, split: nil, hidden: false)
+      swatch = tag.span(style: ("background: #{color}" unless hidden), aria: { hidden: true })
+      content = safe_join([ swatch, commit_activity_series_label(label, split) ])
+      return content if !hidden && label.start_with?("Others (")
+
+      action = hidden ? "Show" : "Hide"
+      link_to content, commit_activity_toggle_path(chart, label), class: "tif-commit-activity-toggle",
+        title: "#{action} #{label} in the chart"
+    end
+
+    # Hidden fields for a GET form that keeps the current view; arrays become name[] fields.
+    def commit_activity_hidden_fields(params)
+      safe_join(params.flat_map do |name, value|
+        Array(value).map { |item| hidden_field_tag(value.is_a?(Array) ? "#{name}[]" : name, item, id: nil) }
+      end)
     end
 
     def commit_activity_period_label(chart)
@@ -55,7 +96,7 @@ module GithubIssueOrganizerEngine
     def commit_activity_series_label(label, split)
       return label unless split
 
-      tag.span(class: "tif-commit-activity-split", title: split, tabindex: 0) do
+      tag.span(class: "tif-commit-activity-split", title: split) do
         safe_join([ label, tag.span(" (#{split})", class: "tif-visually-hidden") ])
       end
     end

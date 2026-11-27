@@ -38,10 +38,12 @@ module GithubIssueOrganizerEngine
         ).call
         by_key = eligible.index_by { |item| [item.repository, item.issue_number] }
         result.scheduled.each do |scheduled|
+          # Filling gaps closes them on every row, so pinned start times are released.
           by_key.fetch([scheduled["repository"], scheduled["issue_number"]]).update!(
             starts_on: Date.iso8601(scheduled.fetch("starts_on")),
             ends_on: Date.iso8601(scheduled.fetch("ends_on")),
-            work_segments: scheduled.fetch("work_segments")
+            work_segments: scheduled.fetch("work_segments"),
+            pinned_starts_at: nil
           )
         end
       end

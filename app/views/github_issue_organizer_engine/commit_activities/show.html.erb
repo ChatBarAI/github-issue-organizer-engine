@@ -58,7 +58,7 @@
         <nav aria-label="Group by">
           <span>Group by</span>
           <% { "developer" => "Developer", "repository" => "Repository" }.each do |value, label| %>
-            <%= link_to label, commit_activity_view_path(chart, group: value), aria: { current: (chart.group == value ? "true" : nil) } %>
+            <%= link_to label, commit_activity_group_path(chart, value), aria: { current: (chart.group == value ? "true" : nil) } %>
           <% end %>
         </nav>
         <nav aria-label="Measure">
@@ -68,7 +68,7 @@
           <% end %>
         </nav>
         <%= form_with url: commit_activity_path, method: :get, local: true, data: { turbo: false }, html: { class: "tif-commit-activity-period-form", "aria-label": "Period" } do %>
-          <% commit_activity_view_params(chart).except(:weeks, :from).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+          <%= commit_activity_hidden_fields(commit_activity_view_params(chart).except(:weeks, :from)) %>
           <%= label_tag "commit-activity-from", "Start" %>
           <%= date_field_tag :from, (chart.from if chart.fixed_start), id: "commit-activity-from",
             title: "Leave empty to show the latest weeks up to the last refresh" %>
@@ -98,7 +98,20 @@
       </dl>
 
       <% if chart.series.empty? %>
-        <p class="tif-help">No commits by the configured developers between <%= commit_activity_period_label(chart) %>.</p>
+        <p class="tif-help">
+          <% if chart.hidden_series.any? %>
+            Everything in this period is hidden. Select a name below to show it again.
+          <% else %>
+            No commits by the configured developers between <%= commit_activity_period_label(chart) %>.
+          <% end %>
+        </p>
+        <% if chart.hidden_series.any? %>
+          <ul class="tif-issue-history-legend tif-commit-activity-legend" aria-label="Chart legend">
+            <% chart.hidden_series.each do |entry| %>
+              <%= commit_activity_legend_item(chart, label: entry.label, color: nil, total: entry.total, hidden: true) %>
+            <% end %>
+          </ul>
+        <% end %>
       <% elsif chart.style == "pie" %>
         <% slices = commit_activity_slices(chart) %>
         <div class="tif-commit-activity-pie">
@@ -120,9 +133,16 @@
             <tbody>
               <% slices.each do |slice| %>
                 <tr>
-                  <th scope="row"><span style="background: <%= slice[:color] %>" aria-hidden="true"></span><%= commit_activity_series_label(slice[:label], slice[:split]) %></th>
+                  <th scope="row"><%= commit_activity_pie_label(chart, label: slice[:label], color: slice[:color], split: slice[:split]) %></th>
                   <td><%= number_with_delimiter slice[:total] %></td>
                   <td><%= slice[:percent] %>%</td>
+                </tr>
+              <% end %>
+              <% chart.hidden_series.each do |entry| %>
+                <tr class="is-hidden">
+                  <th scope="row"><%= commit_activity_pie_label(chart, label: entry.label, color: nil, hidden: true) %></th>
+                  <td><%= number_with_delimiter entry.total %></td>
+                  <td>Hidden</td>
                 </tr>
               <% end %>
             </tbody>
@@ -151,7 +171,11 @@
         </div>
         <ul class="tif-issue-history-legend tif-commit-activity-legend" aria-label="Chart legend">
           <% chart.series.each do |entry| %>
-            <li><span style="background: <%= entry.color %>" aria-hidden="true"></span><%= commit_activity_series_label(entry.label, commit_activity_account_split(entry)) %><strong><%= number_with_delimiter entry.total %></strong></li>
+            <%= commit_activity_legend_item(chart, label: entry.label, color: entry.color, total: entry.total,
+              split: commit_activity_account_split(entry)) %>
+          <% end %>
+          <% chart.hidden_series.each do |entry| %>
+            <%= commit_activity_legend_item(chart, label: entry.label, color: nil, total: entry.total, hidden: true) %>
           <% end %>
         </ul>
 

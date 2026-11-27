@@ -20,6 +20,7 @@ module GithubIssueOrganizerEngine
       :starts_on,
       :ends_on,
       :work_segments,
+      :pinned_starts_at,
       keyword_init: true
     ) do
       def update!(attributes)
@@ -168,6 +169,49 @@ module GithubIssueOrganizerEngine
 
       assert_equal "lead", lead_item.developer_id
       assert_equal [ "developer-a" ], other_items.map(&:developer_id).uniq
+    end
+
+    def test_keeps_pinned_slot_on_manual_only_row_but_not_on_automatic_rows
+      earlier = fake_item(id: 1, issue_number: 11, position: 1)
+      earlier.developer_id = "lead"
+      pinned = fake_item(id: 2, issue_number: 22, position: 2)
+      pinned.developer_id = "lead"
+      pinned.priority = "Priority: Critical"
+      pinned.starts_on = Date.new(2026, 9, 7)
+      pinned.pinned_starts_at = Time.utc(2026, 9, 7, 9)
+      auto_first = fake_item(id: 3, issue_number: 33, position: 3)
+      auto_pinned = fake_item(id: 4, issue_number: 44, position: 4)
+      auto_pinned.pinned_starts_at = Time.utc(2026, 9, 7, 9)
+      timeline = FakeTimeline.new(
+        starts_on: Date.new(2026, 8, 31), developer_ids: [ "developer-a", "lead" ],
+        manual_only_developer_ids: [ "lead" ],
+        items: FakeItems.new([ earlier, pinned, auto_first, auto_pinned ]), unavailabilities: []
+      )
+
+      TimelineRescheduler.new(timeline: timeline, allow_reassignment: false, ordered_item_ids: [ 1, 2, 3, 4 ]).call
+
+      assert_equal "2026-09-07T09:00:00+00:00", pinned.work_segments.first.fetch("starts_at")
+      assert_equal "2026-08-31T09:00:00+00:00", earlier.work_segments.first.fetch("starts_at"),
+        "the developer's other work still fills the time before the pinned issue"
+      assert_equal "2026-08-31T13:00:00+00:00", auto_pinned.work_segments.first.fetch("starts_at"),
+        "automatic developers keep the back-to-back layout"
+    end
+
+    def test_pinned_issue_waits_for_unavailability_on_its_slot
+      pinned = fake_item(id: 1, issue_number: 11, position: 1)
+      pinned.developer_id = "lead"
+      pinned.pinned_starts_at = Time.utc(2026, 9, 7, 9)
+      unavailable = Struct.new(:developer_id, :starts_at, :ends_at) do
+        def destroyed? = false
+      end.new("lead", Time.utc(2026, 9, 7, 9), Time.utc(2026, 9, 7, 17))
+      timeline = FakeTimeline.new(
+        starts_on: Date.new(2026, 8, 31), developer_ids: [ "developer-a", "lead" ],
+        manual_only_developer_ids: [ "lead" ], items: FakeItems.new([ pinned ]), unavailabilities: [ unavailable ]
+      )
+
+      TimelineRescheduler.new(timeline: timeline).call
+
+      assert_equal "2026-09-08T09:00:00+00:00", pinned.work_segments.first.fetch("starts_at")
     end
 
     private

@@ -25,7 +25,7 @@ particular workflow and will probably need customization for your team.
 - Filter by state, assignee, creator, title, and labels.
 - Build a parallel weekday timeline from `Priority:` and `Effort:` labels and developer IDs managed in Settings.
 - Prefer an issue's first GitHub assignee when that assignee matches an equally available developer ID.
-- Mark developers as "Manual assignment only" in Settings: they appear on new timelines but only receive issues that are dragged onto them (or in-progress work they already own), never automatic assignments.
+- Mark developers as "Manual assignment only" in Settings: they appear on new timelines but only receive issues that are dragged onto them (or in-progress work they already own), never automatic assignments. An issue dropped into an empty slot on a manual-only row keeps that start time when the timeline is rescheduled (other work on that row fits around it); "Fill gaps" or dropping it next to another issue releases it. Other developers keep the automatic back-to-back layout.
 - Combine several GitHub accounts for one person by listing them on one line in Settings, separated by commas (for example `persada21, ersad-sersada`). Commits and GitHub assignees from every account count for that person, and only the first (primary) ID is shown in pages.
 - Edit saved timelines and reschedule work around developer unavailability measured in hours or days.
 - Order scheduled work from Critical through Low priority.

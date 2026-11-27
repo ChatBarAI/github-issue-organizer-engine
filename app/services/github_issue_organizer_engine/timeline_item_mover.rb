@@ -31,7 +31,8 @@ module GithubIssueOrganizerEngine
 
         destination.insert(insertion_index, @item)
 
-        @item.update!(developer_id: @developer_id, manually_assigned: true)
+        # Queue moves use the automatic back-to-back layout, so any pinned time is dropped.
+        @item.update!(developer_id: @developer_id, manually_assigned: true, pinned_starts_at: nil)
 
         TimelineRescheduler.new(
           timeline: @timeline,
@@ -86,10 +87,16 @@ module GithubIssueOrganizerEngine
         @item.update!(developer_id: @developer_id,
           developer_position: @timeline.developer_ids.index(@developer_id) + 1,
           manually_assigned: true, starts_on: start.to_date,
+          pinned_starts_at: (start if manual_only_developer?),
           ends_on: DateTime.iso8601(segments.last.fetch("ends_at")).to_date,
           work_segments: segments)
       end
       @timeline
+    end
+
+    # Only manual-only developers keep the exact slot an issue is dropped into.
+    def manual_only_developer?
+      Array(@timeline.try(:manual_only_developer_ids)).include?(@developer_id)
     end
 
     def ordered_item_ids(queues)

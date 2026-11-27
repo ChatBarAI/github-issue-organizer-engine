@@ -117,11 +117,10 @@
           visual_segments.map { |segment| [ item, segment ] }
         end %>
 
-        <div class="tif-timeline-developer">
-          <%= developer_id %>
-          <% if Array(timeline.try(:manual_only_developer_ids)).include?(developer_id) %>
-            <span class="tif-manual-only-badge" title="Only receives issues that are assigned manually">Manual only</span>
-          <% end %>
+        <% manual_only = Array(timeline.try(:manual_only_developer_ids)).include?(developer_id) %>
+        <div class="tif-timeline-developer<%= " is-manual-only" if manual_only %>"<% if manual_only %>
+          title="Manual only: receives issues only when they are assigned manually"<% end %>>
+          <%= developer_id %><% if manual_only %><span class="tif-visually-hidden"> (manual only)</span><% end %>
         </div>
         <div class="tif-timeline-track"
           data-unavailability-selection-track

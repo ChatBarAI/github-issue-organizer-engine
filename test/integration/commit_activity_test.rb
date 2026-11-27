@@ -56,6 +56,28 @@ class CommitActivityTest < ActionDispatch::IntegrationTest
     assert_select ".tif-commit-activity-pie-legend .tif-commit-activity-split[title='alice: 4 · alice-work: 2']"
   end
 
+  test "legend names toggle series and the hidden list is kept by the other controls" do
+    @snapshot.weeks << { "week" => "2026-11-22", "developer_id" => "bob", "repository" => "example/one", "commits" => 4 }
+    with_activity { get "/admin/github-issues/activity", params: { weeks: "13", hidden: ["bob"] } }
+    assert_response :success, request.env["action_dispatch.exception"]&.full_message
+    assert_select "svg.tif-commit-activity-chart rect[data-commit-series='bob']", count: 0
+    assert_select ".tif-commit-activity-totals dd", text: "4"
+    assert_select ".tif-commit-activity-legend a.tif-commit-activity-toggle[title='Hide alice in the chart'][href*='hidden%5B%5D=alice'][href*='hidden%5B%5D=bob']"
+    assert_select ".tif-commit-activity-legend li.is-hidden a[title='Show bob in the chart']:not([href*='hidden'])"
+    assert_select "form.tif-commit-activity-period-form input[type=hidden][name='hidden[]'][value='bob']"
+    assert_select ".tif-commit-activity-controls a[href*='style=pie'][href*='hidden%5B%5D=bob']", text: "Pie"
+    assert_select ".tif-commit-activity-controls a[href*='group=repository']:not([href*='hidden'])", text: "Repository"
+    assert_select "form[action*='refresh'][action*='hidden%5B%5D=bob']"
+
+    with_activity { get "/admin/github-issues/activity", params: { weeks: "13", hidden: ["alice", "bob"] } }
+    assert_select "p", text: /Everything in this period is hidden/
+    assert_select ".tif-commit-activity-legend li.is-hidden", count: 2
+
+    with_activity { get "/admin/github-issues/activity", params: { style: "pie", weeks: "13", hidden: ["bob"] } }
+    assert_select ".tif-commit-activity-pie-legend tr.is-hidden a[title='Show bob in the chart']"
+    assert_select ".tif-commit-activity-pie-legend tbody tr:not(.is-hidden) a[title='Hide alice in the chart']"
+  end
+
   test "pie chart shows each share and keeps the style in links and refresh" do
     @snapshot.weeks << { "week" => "2026-11-22", "developer_id" => "bob", "repository" => "example/one", "commits" => 4 }
     with_activity { get "/admin/github-issues/activity", params: { style: "pie", weeks: "13" } }

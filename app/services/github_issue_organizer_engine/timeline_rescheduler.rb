@@ -82,9 +82,14 @@ module GithubIssueOrganizerEngine
           issue["carried_work_segments"] = Array(item.work_segments)
           issue["carried_developer_id"] = item.developer_id
         end
-        # Work already placed on a manual-only developer stays with them.
+        # Work already placed on a manual-only developer stays with them, and keeps the
+        # start time it was dropped at, if any.
         if !@allow_reassignment || manual_only_developer_ids.include?(item.developer_id)
           issue["assigned_developer_id"] = item.developer_id
+        end
+        pinned_at = item.try(:pinned_starts_at)
+        if pinned_at && manual_only_developer_ids.include?(item.developer_id)
+          issue["pinned_starts_at"] = pinned_at.iso8601
         end
         issue
       end
